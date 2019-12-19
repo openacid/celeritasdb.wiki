@@ -1,4 +1,7 @@
-Welcome to the celeritasdb wiki!
+#   Welcome to the celeritasdb wiki!
+
+<details><summary>Epaxos execution</summary>
+
 #   Instance
 
 这里仅列出`execution`需要用到的变量
