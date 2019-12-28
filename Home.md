@@ -10,4 +10,5 @@
 
 * [Other](https://github.com/openacid/celeritasdb/wiki/Epaxos-execution#%E5%85%B6%E5%AE%83%E5%AE%9E%E7%8E%B0%E7%BB%86%E8%8A%82)
 
-## [Discussions] (https://github.com/openacid/celeritasdb/wiki/Discussion)
+
+## [Discussions](https://github.com/openacid/celeritasdb/wiki/Discussion)
