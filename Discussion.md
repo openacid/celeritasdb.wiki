@@ -1,3 +1,5 @@
+## guide
+
 this page is the main entry of all the discussions we ever have and the decisions accordingly.
 
 recommended format： [time] [proposer] [topic description]
@@ -7,4 +9,6 @@ for example: [2019-12-27] [Shakespeare] [Hamlet: To be or not to be, that is the
 and the above should be a link to the page contains every detail and decision of the discussion.
 
 the proposer should be in charge of the page.
+
+## discussion list:
 
