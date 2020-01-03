@@ -16,3 +16,4 @@ the proposer should be in charge of the page.
 
 - **2019-12-28** **xp**: [Proposal of getting rid of seq](Proposal-of-getting-rid-of-seq)
 
+- anything else?
