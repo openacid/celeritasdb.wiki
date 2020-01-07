@@ -33,7 +33,6 @@ TODO 定义 try-pre-accept
 type Ballot = i64;
 type ReplicaID = i64;
 
-// 原来的instance_num. 
 type InstanceOffset = i64;
 
 struct InstanceID {
