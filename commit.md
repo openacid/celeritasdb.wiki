@@ -33,11 +33,6 @@ type Accept {
 }
 ```
 
-## Definition
-
--   InstanceID with the same `replicaID` are comparable
-    by tuple: `(idx, ballot)`
-
 ## Fast-path
 
 When replica `R` received a request, which contains an instance `a`:
@@ -54,16 +49,34 @@ a.deps = { max(initDep,
 
 Record updated `a` in `R.instSpace` and respond it.
 
+If Leader of a `La` received enough positive replies, go to fast-commit.
 
+Otherwise, go to Accept-1 phase.
 
-If Leader of a `La` received enough positive replies, fast-commit.
-Otherwise, build an Accept-1 request and send it:
+### Fast-commit
+
+If all positive replies contains the same `deps` as the initial `a.deps`,
+Commit `a` with `ballot=0`.
+
+If there are enough replies with the same `deps` but different from the initial
+`a.deps`:
+
+Increment `a.ballot` to 1 in order not break the rule "instance can not be changed".
+The commit `a` with `ballot=1`.
+Then broadcast commit message to all replicas.
+
+### Accept-1 phase
+
+build an Accept-1 request and send it:
 
 ```
 for replicaID in a.deps:
     for rep in positiveReplies:
         a.deps[replicaID] = max(a.deps[replicaID], rep[replicaID])
 ```
+
+When receives enough positive replies,
+commit `a` with `ballot=1`, and broadcast.
 
 # Draft Proof
 
@@ -82,8 +95,6 @@ If both a₀ and b₀ enter Accept-1 phase, the final relationship would be:
 b₁ -> a₀ and a₁ -> b₀.
 Both of these two are dicarded because a₀ and b₀ are garbage.
 In this case, there is no order constrain between `a` and `b`.
-
-
 
 
 

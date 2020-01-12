@@ -1,31 +1,20 @@
 # Execution
 
-> We write `(jₐ, idxₐ, 0), (jₐ, idxₐ, 1)` as `a₀, a₁` for short.
 
-Example:
+We assign execution-seq to every instance to determine execution order:
+
+For an instance `a`,
+`afterset = {x | a ▷ x}`
+`eqset = {x | a ~ x}`
 
 ```
-|   d   |
-b   |   e
-|   c   |
-a   |   |
-|   |   f
-----------
-R1  R2  R3
+if afterset is not empty:
+    a.eseq = max([x.eseq | x in afterset]) + 1
+elseif eqset is not empty:
+    a.eseq = max([x.eseq | x in eqset])
+else:
+    a.eseq = 0
 ```
 
-1. Find all oldest committed instances `O = (a, c, f)`.
-
-1. Remove instances those depends on some **committed** and **non-garbage**
-   instance.
-
-   The set `O₁` left has no `depends on` relationship.
-
-1. Find a sub set `O₂` so that every instance in `O₂` interferes with each
-   other.
-
-   Execute the one in `O₂` with the smallest `replicaID`.
-
-   Repeat this step util all sub set are scaned.
-
-1. Repeat from step 1.
+After assigned a `eseq` to every instance,
+we sort instances by `(x.eseq, x.leader)` and then execute them.
