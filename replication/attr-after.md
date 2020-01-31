@@ -2,20 +2,14 @@
 
 An instance has an attribute `after`: `a.aft`.
 
+On a replica:
+`a.aft` is all instances that `a` is after:
 `a.aft = {x | a > x}`.
 
-On a replica,
-define the set of all instances a is after and belongs to `Ri`:
-`a.aft[Ri] = {x | x.replicaID == Ri and a > x}`.
-
-
-
-Thus `a.aft` is a tuple of `n` elements.
+And `a.aft` is split into `n` subset, 
 where `n` is number of replicas.
-
-
-
-
+Every subset contains only instances from `Ri`:
+`a.aft[Ri] = {x | x.replicaID == Ri and a > x}`.
 
 ###  Properties of attribute after
 
@@ -26,3 +20,8 @@ on a replica:
 
 - thus `a.aft ⊂ b.aft` then `a < b` does not hold.
 
+
+### Implementation
+
+`a.aft[i]` stores only the max instance id in it,
+because an instance is **after** all preceding instances.
