@@ -17,6 +17,8 @@ After Preparing on a quorum(`F+1`):
 -   If `P` saw `a` with `ballot>0`: run classic paxos with this
     value and quit.
 
+[rec](#recover)
+
 ∴ `P` only need to recover if it saw only PreAccept phase `a`.
 
 What `P` need to do is
@@ -101,7 +103,7 @@ E.g.:
 - `R0, R1, R2` could have formed a fast-quorum for `a.aft[1] = x`. 
 - `R0, R3, R4` could have formed a fast-quorum for `a.aft[1] = y`.
 
-#### But `x` could not have been committed with `x ≯ a`(`a` is not included in `x.aft`):
+#### But `x` could not have been committed with `x ≯ a`(`x ≯ a` means `a` is not included in `x.aft`):
 
 There are `F - 1 + Nx` replicas accepts `x ≯ a`:
 `F` unreached replicas except `R0`, plus `Nx`.
