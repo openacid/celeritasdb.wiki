@@ -1,2 +1,2 @@
 
-[[repliation-algo]]
+[[replication-algo]]
