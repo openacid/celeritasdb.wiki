@@ -1,19 +1,39 @@
+# Goals
+
+- Remove infinite strongly-connected-components
+- Remove `seq`.
+- Remove `defer` during recovery.
+
+Major changes from epaxos:
+
+- `deps` must be updated transitively.
+
+- When updating `deps`, only check against PreAccept phase values:
+    `deps` updated by Accept or Commit is ignored.
+
+- Instances by a same leader has a strong depends-on relation.
+    A later instance always depends on a former one.
+
+- Use the **all-committed** constrain.
+    **all-initial-value** and **only-to-quorum** is not used.
+
+
 # Terminology
 
 - `R0`, `R1` ... or `R[0]`, `R[1]`... : replica.
-- `a`, `b` ... : instance.
-- `La`, `Lb`: is the leader replica of an instance `a`.
+- `a`, `b` ... `x`, `y`... : instance.
+- `La`, `Lb`: is the leader replica of an instance `a` or `b`.
 
 - `F`: number of max allowed failed replica that.
-- `n`: number of replicas, `n=2F+1`.
-- `q`: classic quorum: `q=F+1`.
-- `Q`: fast quorum: `Q=F+⌊q/2⌋`.
+- `n`: number of replicas, `n = 2F+1`.
+- `Qc`: classic quorum: `Qc = F+1`.
+- `Qf`: fast quorum: `Qf = F+⌊Qc/2⌋ = F + ⌊(F+1)/2⌋`.
 
 - `a₀`: initial value of instance `a`.
-- `a₁ⁱ`: updated instance `a` by `R[i]` when it is replicated to replica `R[i]`.
+- `a₁ⁱ`: updated instance `a` by `R[i]` when it is forwarded to replica `R[i]`.
 - `a₂`: value of instance `a` some relica believes to be safe.
 
-- `>`: after: `a > b` means `a` is after `b₀`.
+- `>`: depend-on: `a > b` means `a` depends on `b`.
 
 
 # Definition: instance
@@ -26,19 +46,26 @@ When discussing instances within a replica,
 ```
 type InstanceID(ReplicaID, i64)
 
+// another bool indicates if the instance is committed.
+type Dep(InstanceID, bool)
+
 type Instance {
 
-    aft:  Vec<InstanceID>;
+    initialDeps:   Vec<Dep>;
+    deps:          Vec<Dep>;
+    acceptedDeps:  Vec<Dep>;
+    committedDeps: Vec<Dep>;
+    status:        "committed|acceptted|preaccepted";
 
     cmds: Vec<Commands>;
     ballot: BallotNum; // ballot number.
 }
 ```
 
-## aft
+## deps
 
 For instance `a`,
-`a.aft` is a set of **instance-ids** that should be executed before `a`.
+`a.deps` is a set of **instance-ids** that **should** be executed before `a`.
 
 
 # Definition instance space
@@ -70,7 +97,7 @@ Explain:
 |                                                                        |
 |                                                                        |
 |                    c     f             c     f              c    f     |
-|              a     b     e       a ¹   b     e ¹      a     b    e     |
+|              a     b     e       a     b     e        a     b    e     |
 |              ----------------    ----------------    ----------------  |
 | leader:      [0]   [1]   [2]     [0]   [1]   [2]     [0]   [1]   [2]   |
 |              ================    ================    ================  |
@@ -81,10 +108,12 @@ We may write `R[0]` as `R0` for short.
 
 
 
-# Definition: after
+# Definition: depends on
 
-**With two instances `a` and `b`:
-`a` after `b`(or `a > b`):
+**depends on** is a local relation between instances on a replica.
+
+**two instances `a` and `b`:
+`a` depends on `b`(or `a > b`):
 if `a` is after `b` in time**.
 
 `a ≯ b` means `a` is not after `b` in time.
@@ -92,29 +121,32 @@ if `a` is after `b` in time**.
 From definition, we infer that:
 
 -   On a replica,
-    any two instances `a` and `b` must have an `after` relation: `a > b` or `b > a`.
+    any two instances `a` and `b` must have one of `a > b` or `b > a`.
 
--   When a leader initiates an instance `a`, `a` is after all existent instances.
+-   When a leader initiates an instance `a`, `a` depends on all existent instances.
     Because none of existent instances have an `after` relation with `a`.
 
+    > committed flag are ignored in this pseudo code for clarity
+
     ```
-    for x in instance_on_this_repilca:
-        update a with `a > x`
+    a.deps  = a.initialDeps = instance_on_this_repilca
     ```
 
 -   When a replica receives PreAccept of `a`,
-    it updates `a` to be after
-    all those do not have a relation `after` with `a`
+    it updates `a` to depend on
+    all those do not have a relation `>` with `a`
+
+    > committed flag are ignored in this pseudo code for clarity
 
     ```
     for x in instance_on_this_repilca:
         if not x > a:
-            update a with `a > x`
+            update a.deps with `a > x`
     ```
 
 
 
-## Examples of relation after
+## Examples of relation depends-on
 
 -   Initially, there are 3 instances `x, y, z`.
 
@@ -208,108 +240,68 @@ We see that different replicas have their own view of instance relations.
 
 ## Property: antisymmetric
 
-From the [[def-after]]:
-
 - On a replica,
     If `a > b` has been seen, then `b > a` does not hold.
 
 - On a replica,
     `a > a` never holds.
 
-
 ## Property: transitivity
 
-From [[def-after]]:
-on a replica, 
+On a replica,
 `a > b` and `b > c` implies `a > c`.
 
 
-# Definition: attr-after
+# Definition: attribute deps
 
-An instance has an attribute `after`: `a.aft`.
+An instance has 4 attributes for `deps`:
+
+- `a.initialDeps`: is instance id set when `a` is created on leader.
+- `a.deps`: when `a` is created it is same as `a.initialDeps`.
+   when `a` is forwarded to other replica, it is updated instnce id set.
+
+- `a.acceptedDeps` is `deps` updated by Accept.
+- `a.committedDeps` is committed `deps`.
 
 On a replica:
-`a.aft` is all instances that `a` is after:
-`a.aft = {x | a > x}`.
+`a.deps` is all instances that `a` is after:
+`a.deps = {x | a > x}`.
 
-And `a.aft` is split into `n` subset, 
+And `a.deps` is split into `n` subset,
 where `n` is number of replicas.
-Every subset contains only instances from `Ri`:
-`a.aft[Ri] = {x | x.replicaID == Ri and a > x}`.
+Every subset contains only instances from leader `Ri`:
+`a.deps[Ri] = {x | x.replicaID == Ri and a > x}`.
 
-###  Properties of attribute after
+###  Properties of attribute deps
 
-By [[prop-after-transitive]],
-on a replica:
+On a replica:
 
-- `a > b` then `a.aft ⊃ b.aft`
+- `a > b` implies `a.deps ⊃ b.deps`.
 
-- thus `a.aft ⊂ b.aft` then `a < b` does not hold.
+- Thus `a.deps ⊂ b.deps` then `a < b` does not hold.
 
 
 ### Implementation
 
-`a.aft[i]` stores only the max instance id in it,
-because an instance is **after** all preceding instances.
-
-
-# Definition: safe
-
-Some value(e.g. an instance or a relation or something else)
-is **safe** if:
-it has been populated to enough replicas
-so that no process(command leader or recovery process) would never choose other
-value for it to commit.
+`a.deps[i]` stores only the max instance id in it,
+because an instance is **after** all preceding instances by the same leader.
 
 
 # Definition: commit
 
 The action commit is to broadcast to all replica about what value is **safe**.
 
-### Commit an instance
+## Definition: safe
 
-In this algorithm we need to ensure two things to be **safe**,
-before commit it:
+Some value(e.g. an instance or a relation or something else)
+is **safe** if:
+it has been forwarded to enough replicas and constituted a quorum(`Qf` or `Qc`)
+so that no process(command leader or recovery process) would never choose other
+value for it to commit.
 
--   What to execute: `a.cmds`.
+### Example: safe
 
-    To commit `a.cmds`, it is need to populate to `q=F+1`
-    replicas,
-    because `a.cmds` never changes.
-
--   and when to execute: `a.aft`.
-
-    `a.aft` have different values on different replicas.
-    Thus it requires `Q` replicas to have the identical value to be safe.
-
-    `Q` is fast-quorum.
-
-    TODO need proof of `Q`.
-
-### Commit "a.aft"
-
-Since `a.aft` has `n` indepedent fields:
-
-```
-a.aft = {
-    0: x,
-    1: y,
-    ...
-}
-```
-
--   If for all `Ri`, `a.aft[Ri]` is safe, `a` is safe.
-    Run fast-commit.
-
--   Otherwise run another round of Accept to 
-    make it safe.
-
-### explain: why this reduce conflict. TODO
-
-
-### safe 
-
-`a` is safe if every `a.aft[Ri]` is safe.
+`a` is safe if every `a.deps[Ri]` is safe.
 
 ```
        a₁¹    a₁²    a₁³
@@ -322,67 +314,139 @@ R0     R1     R2     R3     R4
 ```
 
 ```
-a₁¹.aft = {b}
-a₁².aft = {c}
-a₁³.aft = {b, c}
+a₁¹.deps = {b}
+a₁².deps = {c}
+a₁³.deps = {b, c}
 ```
 
 Thus `a₁ = {b₀, c₀}` can be committed
 
+
+## Commit an instance
+
+In this algorithm we need to ensure two things to be **safe**,
+before committing it:
+
+-   What to execute: `a.cmds`.
+
+    To commit `a.cmds`, forwards it to `Qc=F+1`
+    replicas, 
+    because `a.cmds` never changes.
+
+-   and when to execute: `a.deps`.
+
+    `a.deps` have different values on different replicas.
+    Thus it requires `Qf` replicas to have the identical value to be safe.
+
+
+### Commit "a.deps"
+
+Since `a.deps` has `n` indepedent fields:
+
+```
+a.deps = {
+    0: x,
+    1: y,
+    ...
+}
+```
+
+-   If all `a.deps[Ri]` is safe, `a` is safe.
+    Then leader commit it on fast-path.
+
+-   Otherwise if any of `a.deps[Ri]` is not safe, run another round of Accept to
+    make it safe(slow path).
+
+### Fast-commit requirements:
+
+- For every updated `a.deps[i] == x`, the leader received at least one reply with
+  committed `x` and `x < a`.
+
+- `a.deps[i] == x` constitutes a fast-quorum.
+
+These two condition guarantees that `x` will never depends on `a`.
+This is necessary to recover a fast-committed instance.
+
 ## Proof: all replica have the same view of committed instance
 
+TODO obviously
 
-There is only one value could be chosen as safe.
+There is only one value could be chosen to be safe.
 
 ∴ finally an instance is committed the same value on all replias.
 
 ∴ All replicas have the same set of instances.
 
-## Procedure: commit
+## Fast path
 
-### Fast path
-
-Leader: 
+Leader:
 
 1. Initiate instance `a`
 
-    build `a.aft`.
+    build `a.deps`:
+
+    > committed flag are ignored in this pseudo code for clarity
 
     ```
     for x in instance_on_this_repilca:
         Lx = leaderOf(x)
-        a.aft[Lx] = max(x, a.aft[Lx])
+        a.deps[Lx] = max(x, a.deps[Lx])
+
+    a.initialDeps = a.deps
     ```
 
-2. PreAccept `a` to replicas
+2. PreAccept: forward `a` to other replicas.
 
-3. Handle PreAcceptReply
+3. Handle-PreAcceptReply
 
-    If all 
+    There are two step of PreAcceptReply:
 
+    If `a` has some committed instances in `a.deps`,
+    update the commit status to local instance-space.
+
+    Thus there would be some empty slot in instance space has a committed
+    status.
+
+    The second step is to update `a.deps`:
+
+    ```
+    a.commitDeps = [];
+    for i in 0..n:
+        values = {a.deps[i] for a in all_replies}
+        for v in values:
+            if (count(v, all_replies) >= fast_quorum
+                    and v is committed):
+
+                a.commitDeps[i] = v
+                break
+        if a.commitDeps[i] is NULL:
+            quit fast-path.
+
+    commit(a)
+    ```
 
 Non-leader replicas:
 
 1. Handle-PreAccept
 
-    update `a.aft'`
+    update `a.deps'`
+
+    > committed flag are ignored in this pseudo code for clarity
 
     ```
     for x in instance_on_this_repilca:
         Lx = leaderOf(x)
-        if not x.aft[Lx] > a:
-            a.aft[Lx] = max(x, a.aft[Lx])
-    TODO must be committed
+        if not x.deps[Lx] > a:
+            a.deps[Lx] = max(x, a.deps[Lx])
+
+    reply(a)
     ```
 
-2. Response PreAcceptReply
+## Slow path
 
+Leader:
 
-### Slow path
-
-Leader: 
-
-1. Choose `a.aft`
+1. Choose `a.deps`
 
 2. Send Accept to replicas
 
@@ -394,18 +458,43 @@ Non-leader replicas:
 1. Handle Accept
 
 
-### Commit
+## Commit
+
+Just commit.
 
 
+# Execution
 
-# Definition: exec order
+## Execution order
 
-## committed order acyclic
 
-Committed relations may have circle.
-Thus we do not use relation to determine execution order.
-Instead we use vector `a.aft`
+On a replica, `a.deps` represents local relation between `a` and other instances
+on this replia. There is not circle, e.g.: `a > b > c > a` on a replica.
 
+But `a.committedDeps` could have.
+
+E.g. initially:
+```
+a₀        b₀
+-----  -----
+R0     R1
+```
+
+`R0` and `R1` forward `a` and `b` to the other:
+
+```
+   b₁⁰  a₁¹
+ ↙       ↘
+a₀        b₀
+-----  -----
+R0     R1
+```
+
+Finaly `a.committedDeps = {b}`, 
+`b.committedDeps = {a}`.
+
+For this reason execution order is determined not by relation `>`,
+but by comparing the vecotr `a.committedDeps`.
 
 TODO
 
@@ -418,38 +507,33 @@ TODO
     If two instance
 
 
+## For interfering instances:
+
+- `a.committedDeps ⊃ b.committedDeps` : exec `a` then `b`
+- `a.committedDeps ⊅ b.committedDeps` and `a.committedDeps ⊄ b.committedDeps` : exec `a` and `b` in instance id
+    order.
+- there is no `a` and `b` have `a.committedDeps == b.committedDeps`.
+
+## For non-interfering instances:
+
+- `a.committedDeps ⊃ b.committedDeps` : exec `a` then `b`
+- `a.committedDeps == b.committedDeps`: exec `a` and `b` in instance id
+    order.
+- `a.committedDeps ⊅ b.committedDeps` and `a.committedDeps ⊄ b.committedDeps` : exec `a` and `b` in instance id
+    order.
+
+## Proof
+
+If `a` is initiated after `b` became safe,
+`b` will never see `a`, and `a` will definitely see `b`.
+Then `b` will be added into `a.deps`.
+
+Thus `a.deps ⊃ b.deps`
+
+∴ execute `a` after `b` will never break guarantees.
 
 
-## Interfering command:
-- `a.aft ⊃ b.aft` : `a → b`
-- `a.aft ⊅ b.aft` and `a.aft ⊄ b.aft` : `a ~ b`
-- there is no `a` and `b`: `a.aft == b.aft`.
-    Because there is at least one replica `a` and `b`
-
-## Non-interfering command:
-- `a.aft ⊃ b.aft` : `a → b`
-- `a.aft == b.aft`: `a == b`
-- `a.aft ⊅ b.aft` and `a.aft ⊄ b.aft` : `a ~ b`
-
-Within the committed graph:
-
-TODO 
-
--   If `Va > Vb`,
-    then `a < b` or `a ~ b`.
-
-    executing `a` aft `b`
-    will never break order expectation.
-
-
-If `Va ~ Vb`,
-then `a ~ b`.
-
-executing `a` and `b` in an consistent order
-will never break order expectation.
-
-
-# Execution
+# Execution algorithm
 
 Guarantees:
 
@@ -457,7 +541,7 @@ Guarantees:
 
 - Every instance must be executed in finite time.
 
-- If there is `x: a > x` then `x` must be executed before `a`
+- If there is `x: a ⊃ x` then `x` must be executed before `a`
 
 
 ```
@@ -468,33 +552,9 @@ Guarantees:
         f    g
 ```
 
+TODO
 
-
-Find the largest set of instances in which there is not an instance **after**
-an unexecuted one.
-
-```
-fn exec(insts):
-    if exists(x, a | a ∈ insts
-                  && not x ∈ insts
-                  && a ▷ x):
-        exec([x])
-
-    if exists(x, a | a ∈ insts
-                  && not x ∈ insts
-                  && a ~ x):
-        exec(insts + [x])
-        return
-
-    sort(insts)
-    for x in insts:
-        do_exec(x)
-
-```
-
-Pick up an instance `x` and run `exec([x])`
-
-# recover
+# Recover
 
 Assumes:
 
@@ -514,78 +574,77 @@ After Preparing on a quorum(`F+1`):
     value and quit.
 
 
-∴ `P` only need to recover if it saw only PreAccept phase `a`.
+∴ `P` only need to recover if all of `a` it saw are in PreAccept phase.
 
-What `P` need to do is
-to choose value of `a.aft` that could have been committed on fast-path.
-`P` tries to choose a value for `a.aft[0]`, `a.aft[1]` ... one by one.
+## Recover PreAccept instance
 
-Assumes we start to recover `a.aft[1]`.
+Recovery is to choose a value of `a.deps` that could have been committed on
+fast-path.
 
-> `a.aft[0]` is will never change thus do not need to recover it.
+`P` tries to choose a value for `a.deps[0]`, `a.deps[1]` ... one by one.
 
-## Fast-commit requires all seen deps are committed.
+First we start to recover `a.deps[1]`.
 
-**Assumes fast-commit is allowed only when all deps are safe**.
-Not necessary to be **committed**.
+> `a.deps[La]` is will never change thus do not need to recover it.
 
 ## Recover one relation
 
-After Prepare, 
-`P` could see different values of `a.aft[1]` from different replicas:
-`x`, `y` ...
+After Prepare on a quorum,
+`P` could see different values of `a.deps[1]`(`x`, `y`...) from different replicas.
 
 Assumes that `x > y` and leader of `x`, `y` is `R1`.
 
-- Define `Nx` to be the the number of PrepareReply with `a.aft[1] == x`.
-- Define `Ny` to be the the number of PrepareReply with `a.aft[1] == y`.
+- Define `Nx` to be the the number of PrepareReply with `a.deps[1] == x`.
+- Define `Ny` to be the the number of PrepareReply with `a.deps[1] == y`.
 - ...
 
+As the following diagram shows:
+
 ```
-       x     ...    a.aft[1]=x    a.aft[1]=y
+       x     ...    a.deps[1]=x    a.deps[1]=y
        y
 a      z
 ---    ---   ...    ---           ---
 R0     R1    ...    R2
 ```
 
-### Case-1: `R1` is unreachable, two possibly committed value of `a.aft[1]`.
+### Case-1: `R1` is unreachable, there could be two possibly committed value of `a.deps[1]`.
 
 E.g.:
 
 ```
-        x | a→x   a     a 
+        x | a→x   a     a
         ↓ |   ↓   |     |
-a       y |   y   '→y   '→y
+a       y |   y   `→y   `→y
 ---   --- | ---   ---   ---
 R0    R1  | R2    R3    R4
 La    Lb
 down  down
 ```
 
-With this situation, there are at most two values that could have been committed
+In this situation, both `a.deps[1] == x` and `a.deps[1] == y` could have been committed
 on fast-path.
 
 Lemma:
 
 -   `R1` must not have `x > a`
-    Because `a.aft[1] = x` has been seen, which means initially, `x > a` is not on `R1`.
+    Because `a.deps[1] = x` has been seen, which means initially, `x > a` is not on `R1`.
     But it could have `a > x`.
 
 -   `R0` must not have `a > x`.
-    Because `a.aft[1] = y` has been seen.
+    Because `a.deps[1] = y` has been seen.
     But `R0` could have `a > y`.
 
 
 There are `F + Nx` replicas
-accepted or could have accepted `a.aft[1] = x`.
+accepted or could have accepted `a.deps[1] == x`.
 `F` unreached replicas plus `Nx`.
 
 There are `F -1 + Ny` replicas
-accepted or could have accepted `a.aft[1] = y`.
+accepted or could have accepted `a.deps[1] == y`.
 `F` unreached replicas except `R1` plus `Ny`.
 
-If both of these values archieves fast-quorum(`F + ⌊(F+1)/2⌋)`), it requires:
+If both of these two constituted fast-quorum(`F + ⌊(F+1)/2⌋)`), it requires:
 
 - `Nx >= ⌊(F+1)/2⌋`
 - `Ny >= ⌊(F+1)/2⌋ + 1`
@@ -595,25 +654,55 @@ Thus if `F=2k` there could be two value possibly committed on fast-path.
 
 E.g.:
 
-- `R0, R1, R2` could have formed a fast-quorum for `a.aft[1] = x`. 
-- `R0, R3, R4` could have formed a fast-quorum for `a.aft[1] = y`.
+- `R0, R1, R2` could have constituted a fast-quorum for `a.deps[1] = x`.
+- `R0, R3, R4` could have constituted a fast-quorum for `a.deps[1] = y`.
 
-#### But `x` could not have been committed with `x ≯ a`(`x ≯ a` means `a` is not included in `x.aft`):
+`P` needs to eliminate one of them
 
-There are `F - 1 + Nx` replicas accepts `x ≯ a`:
+
+
+
+- `a` did not see a fast-committed `x`
+
+If `a.deps[1] == x` is committed,
+by [fast-commit requirements](#fast-commit-requirements), 
+the committed `x.deps` must not contain `a`(`x < a`)
+
+#### Lemma-2: `x` could not have been fast-committed with `x < a`:
+
+There are `F - 1 + Nx` replicas accepts `x < a`:
 `F` unreached replicas except `R0`, plus `Nx`.
 
-∴ If `x` is committed, it must be committed with `x > a`.
-   But on all of the `Nx` replicas, `a` is not in `x.aft`.
-
-∴ `a` did not see a committed value of `x`.
-
-∴ `a.aft[1] == x` can not be committed on fast-path.
+∴ If `x` is fast-committed, it must be committed with `x > a`.
 
 
-### Case-2: `R1` is unreachable, only one possibly committed value of `a.aft[1]`.
+#### slow-committed value of `x`
 
-Choose the only value to commit `a.aft[1]`.
+Prepare on `x`.
+
+If `P` saw a Accepted `x`,
+run classic paxos and commit `x`.
+
+- If `P` saw a committed `x` or committed it from Accepted `x`:
+
+    - If `x > a`, `a.deps[1] == x` could not have been committed on fast-path.
+    - Otherwise, choose `a.deps[1] == x` to recover `a`
+
+
+- Otherwise, `x` could not have been slow-committed.
+    From Lemma-2:
+    `a.deps[1] == x` can not be committed on fast-path.
+
+
+Continue check if `a.deps[1] == y` can be committed on fast-path, and so on.
+If no `a.deps[1]` could have been committed, use the initial value:
+`a.initialDeps[1]`.
+
+
+
+### Case-2: `R1` is unreachable, only one possibly committed value of `a.deps[1]`.
+
+Choose the only value to commit `a.deps[1]`.
 
 
 ### Case-3: `R1` is reached.
@@ -621,43 +710,25 @@ Choose the only value to commit `a.aft[1]`.
 E.g.:
 
 ```
-     |   x  a→x   a   |   
-     |   ↓    ↓   |   |   
-a    |   y    y   '→y |   
+     |   x  a→x   a   |
+     |   ↓    ↓   |   |
+a    |   y    y   '→y |
 ---  | ---  ---   --- |  ---
 R0   | R1   R2    R3  |  R4
 La     Lb
 down                     down
 ```
 
-If `x` is committed, 
+If `x` is committed,
 
-- If `x ≯ a`, then only `a.aft[1] == x` can be committed.
-    Because if `a.aft[1] == y` is committed, `a` and `x` has no relation, which is
+- If `x < a`, then only `a.deps[1] == x` can be committed.
+    Because if `a.deps[1] == y` is committed, `a` and `x` has no relation, which is
     impossible.
 
-- If `x > a`, then `a.aft[1] == x` can not be committed.
+- If `x > a`, then `a.deps[1] == x` can not be committed.
     Because on `R2` `x` does not have `x > a`, this is not a committed value of
     `x`.
 
 If `x` is not committed, wait until it is committed.
 
-Continue repeat these step on `a.aft[1] == y` to choose a value.
-
-
-
-## Summary of recovery algorithm
-
-- To choose `a.aft[i]`:
-
-    - If `R[i]` is unreached by `P`, choose the value with the most count.
-
-    - if `R[i]` is reached by `P`, wait for all instance `a.aft[i]` to be committed.
-        Then choose the max instance `x` that has a relation `x < a`.
-
-- Repeat until all `a.aft[i]` is determined.
-
-    If a `a.aft[i]` has not value that could have been commmitted.
-    Choosing any reasonable value for it is OK.
-
-    Run class paxos to commit `a`.
+Continue repeat these step on `a.deps[1] == y` to choose a value.
