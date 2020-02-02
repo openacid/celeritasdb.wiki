@@ -80,9 +80,6 @@ Major changes from epaxos:
 
 Instance: an internal representation of a client request.
 
-When discussing instances within a replica,
-- `a`, `b` ... : instance.
-
 ```
 type InstanceID(ReplicaID, i64)
 
