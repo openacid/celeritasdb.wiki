@@ -51,8 +51,6 @@
 
 Major changes from epaxos:
 
-- `deps` must be updated transitively.
-
 - When updating `deps`, only check against PreAccept phase values:
     `deps` updated by Accept or Commit is ignored.
 
@@ -166,12 +164,12 @@ From definition, we infer that:
     any two instances `a` and `b` must have one of `a > b` or `b > a`.
 
 -   When a leader initiates an instance `a`, `a` depends on all existent instances.
-    Because none of existent instances have an `after` relation with `a`.
+    Because none of existent instances have an `depends-on` relation with `a`.
 
     > committed flag are ignored in this pseudo code for clarity
 
     ```
-    a.deps  = a.initialDeps = instance_on_this_repilca
+    a.deps  = a.initialDeps = all_instances_on_this_repilca
     ```
 
 -   When a replica receives PreAccept of `a`,
@@ -181,7 +179,7 @@ From definition, we infer that:
     > committed flag are ignored in this pseudo code for clarity
 
     ```
-    for x in instance_on_this_repilca:
+    for x in all_instances_on_this_repilca:
         if not x > a:
             update a.deps with `a > x`
     ```
@@ -361,7 +359,7 @@ a₁².deps = {c}
 a₁³.deps = {b, c}
 ```
 
-Thus `a₁ = {b₀, c₀}` can be committed
+Thus `a.deps = {b, c}` can be committed.
 
 
 ## Commit an instance
@@ -430,7 +428,7 @@ Leader:
     > committed flag are ignored in this pseudo code for clarity
 
     ```
-    for x in instance_on_this_repilca:
+    for x in all_instances_on_this_repilca:
         Lx = leaderOf(x)
         a.deps[Lx] = max(x, a.deps[Lx])
 
@@ -476,7 +474,7 @@ Non-leader replicas:
     > committed flag are ignored in this pseudo code for clarity
 
     ```
-    for x in instance_on_this_repilca:
+    for x in all_instances_on_this_repilca:
         Lx = leaderOf(x)
         if not x.deps[Lx] > a:
             a.deps[Lx] = max(x, a.deps[Lx])
