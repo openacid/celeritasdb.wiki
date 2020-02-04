@@ -549,14 +549,14 @@ TODO
 
 ## For interfering instances:
 
-- `a.committedDeps ⊃ b.committedDeps` : exec `a` then `b`
+- `a.committedDeps ⊃ b.committedDeps` : exec `a` after `b`
 - `a.committedDeps ⊅ b.committedDeps` and `a.committedDeps ⊄ b.committedDeps` : exec `a` and `b` in instance id
     order.
 - there is no `a` and `b` have `a.committedDeps == b.committedDeps`.
 
 ## For non-interfering instances:
 
-- `a.committedDeps ⊃ b.committedDeps` : exec `a` then `b`
+- `a.committedDeps ⊃ b.committedDeps` : exec `a` after `b`
 - `a.committedDeps == b.committedDeps`: exec `a` and `b` in instance id
     order.
 - `a.committedDeps ⊅ b.committedDeps` and `a.committedDeps ⊄ b.committedDeps` : exec `a` and `b` in instance id
