@@ -397,7 +397,9 @@ a.deps = {
 -   Otherwise if any of `a.deps[Ri]` is not safe, run another round of Accept to
     make it safe(slow path).
 
-### Fast-commit requirements:
+### FP-condition
+
+Conditions must be sastisified to commit on fast-path:
 
 - For every updated `a.deps[i] == x`, the leader received at least one reply with
   committed `x` and `x < a`.
@@ -613,6 +615,8 @@ After Preparing on a quorum(`F+1`):
 -   If `P` saw `a` with `ballot>0`: run classic paxos with this
     value and quit.
 
+    TODO explain ballot
+
 
 ∴ `P` only need to recover if all of `a` it saw are in PreAccept phase.
 
@@ -665,15 +669,21 @@ down  down
 In this situation, both `a.deps[1] == x` and `a.deps[1] == y` could have been committed
 on fast-path.
 
-Lemma:
+#### Lemma-1: `R1` does not have `a < x` on it
 
--   `R1` must not have `x > a`
-    Because `a.deps[1] = x` has been seen, which means initially, `x > a` is not on `R1`.
-    But it could have `a > x`.
+∵ `a.deps[1] = x` has been seen.
 
--   `R0` must not have `a > x`.
-    Because `a.deps[1] = y` has been seen.
-    But `R0` could have `a > y`.
+∴ Initially, `a < x` is not on `R1` and it will never be.
+
+> But `R1` could have `a > x` on it.
+
+#### Lemma-2: `R0` does not have `a > x` on it.
+
+∵ `a.deps[1] = y` has been seen.
+
+∴ Initially, `a > x` is not on `R0` and it will never be.
+
+> But `R0` could have `a > y` on it.
 
 
 There are `F + Nx` replicas
@@ -690,7 +700,12 @@ If both of these two constituted fast-quorum(`F + ⌊(F+1)/2⌋)`), it requires:
 - `Ny >= ⌊(F+1)/2⌋ + 1`
 - `Nx + Ny <= F + 1`
 
-Thus if `F=2k` there could be two value possibly committed on fast-path.
+Thus if `F=2k` there could be two value possibly committed on fast-path:
+
+```
+Nx = ⌊(F+1)/2⌋ = k
+Ny = ⌊(F+1/2)⌋ + 1 = k + 1
+```
 
 E.g.:
 
@@ -708,10 +723,15 @@ If `a.deps[1] == x` is committed,
 by [fast-commit requirements](#fast-commit-requirements), 
 the committed `x.deps` must not contain `a`(`x < a`)
 
-#### Lemma-2: `x` could not have been fast-committed with `x < a`:
+#### Lemma-3: `x` could only have been committed on fast path with `x > a`:
 
-There are `F - 1 + Nx` replicas accepts `x < a`:
-`F` unreached replicas except `R0`, plus `Nx`.
+∵ `Nx = ⌊(F+1)/2⌋`.
+
+∴ There are at most `F - 1 + Nx = F + ⌊(F+1)/2⌋ - 1 < F + ⌊(F+1)/2⌋` replicas accepts `x < a` in PreAccept phase:
+
+> `F` unreached replicas except `R0`, plus `Nx`.
+
+∴ `x < a` can not constitute a fast-quorum.
 
 ∴ If `x` is fast-committed, it must be committed with `x > a`.
 
@@ -723,19 +743,30 @@ Prepare on `x`.
 If `P` saw a Accepted `x`,
 run classic paxos and commit `x`.
 
-- If `P` saw a committed `x` or committed it from Accepted `x`:
+- If `P` saw a committed `x`:
 
-    - If `x > a`, `a.deps[1] == x` could not have been committed on fast-path.
-    - Otherwise, choose `a.deps[1] == x` to recover `a`
+    - If `x > a`, From FP-condition,
+      `a.deps[1] == x` could not have been committed on fast-path.
 
+      Discard `a.deps[1] == x`, try other value of `a.deps[1]`.
 
-- Otherwise, `x` could not have been slow-committed.
-    From Lemma-2:
+    - If `x < a`, there is a at least classic-quorum on which
+      `x` came before `a`.
+
+      ∴ `x` must be in `a.deps` when `a` is committed.
+
+      ∴ `a.deps[1] == x` is the only possible value to commit.
+
+- Otherwise, `x` is not committed on slow-path.
+
+    From Lemma-3:
     `a.deps[1] == x` can not be committed on fast-path.
 
+    Discard `a.deps[1] == x`, try other value of `a.deps[1]`.
 
-Continue check if `a.deps[1] == y` can be committed on fast-path, and so on.
-If no `a.deps[1]` could have been committed, use the initial value:
+
+Continue checking if `a.deps[1] == y` can be committed on fast-path, and so on.
+If no value of `a.deps[1]` could have been committed, use the initial value:
 `a.initialDeps[1]`.
 
 
