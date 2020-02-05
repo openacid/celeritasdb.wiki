@@ -17,7 +17,7 @@
          * [Example: safe](#example-safe)
       * [Commit an instance](#commit-an-instance)
          * [Commit "a.deps"](#commit-adeps)
-         * [Fast-commit requirements:](#fast-commit-requirements)
+         * [FP-condition](#fp-condition)
       * [Proof: all replica have the same view of committed instance](#proof-all-replica-have-the-same-view-of-committed-instance)
       * [Fast path](#fast-path)
       * [Slow path](#slow-path)
@@ -34,12 +34,14 @@
       * [Recover PreAccept instance](#recover-preaccept-instance)
       * [Recover one relation](#recover-one-relation)
          * [Case-1: R1 is unreachable, there could be two possibly committed value of a.deps[1].](#case-1-r1-is-unreachable-there-could-be-two-possibly-committed-value-of-adeps1)
-            * [Lemma-2: x could not have been fast-committed with x &lt; a:](#lemma-2-x-could-not-have-been-fast-committed-with-x--a)
+            * [Lemma-1: R1 does not have a &lt; x on it](#lemma-1-r1-does-not-have-a--x-on-it)
+            * [Lemma-2: R0 does not have a &gt; x on it.](#lemma-2-r0-does-not-have-a--x-on-it)
+            * [Lemma-3: x could only have been committed on fast path with x &gt; a:](#lemma-3-x-could-only-have-been-committed-on-fast-path-with-x--a)
             * [slow-committed value of x](#slow-committed-value-of-x)
          * [Case-2: R1 is unreachable, only one possibly committed value of a.deps[1].](#case-2-r1-is-unreachable-only-one-possibly-committed-value-of-adeps1)
          * [Case-3: R1 is reached.](#case-3-r1-is-reached)
 
-<!-- Added by: drdrxp, at: Mon Feb  3 13:30:12 CST 2020 -->
+<!-- Added by: drdrxp, at: Wed Feb  5 17:44:32 CST 2020 -->
 
 <!--te-->
 
