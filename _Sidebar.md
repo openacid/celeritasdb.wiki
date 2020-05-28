@@ -1,4 +1,6 @@
-- [[algo of commit and exec | replication-algo]]
+## Qpaxos
+
+- [[commit and exec | replication-algo]]
 
 #### Another execution algo:
 
