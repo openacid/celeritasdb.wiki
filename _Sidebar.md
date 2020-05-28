@@ -1,4 +1,4 @@
-- [[commit and exec | replication-algo]]
+- [[algo of commit and exec | replication-algo]]
 
 #### Another execution algo:
 
