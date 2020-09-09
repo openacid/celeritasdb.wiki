@@ -14,7 +14,9 @@ To test:
 
     python -m doctest -v exec-demo.py
 
-To run it: see ``usage``.
+To run it: see ``usage`` or
+
+    python exec-demo.py -h
 '''
 
 usage = r'''
@@ -28,6 +30,8 @@ Load a dumpped instance space and re-run:
 
     # path/to/instance_space.yaml is generated with `python exec-demo.py`
     python exec-demo.py load path/to/instance_space.yaml
+
+A prebuilt report is generated in local-min-rst-0/
 '''
 
 import os
@@ -478,7 +482,7 @@ def output(instance_space, init_storage, runs):
 
     os.makedirs('local-min-rst', exist_ok=True)
 
-    print('A detailed report is generated in local-min-rst/rst.md')
+    print('A detailed report is generated in local-min-rst/report.md')
     for r in runs:
         print("result:", r[0], "exec sequence:", r[1])
 
@@ -486,10 +490,10 @@ def output(instance_space, init_storage, runs):
         f.write(instance_space.dump())
 
     dot = instance_space.output_dot()
-    with open('local-min-rst/dep.dot', 'w') as f:
+    with open('local-min-rst/dep_graph.dot', 'w') as f:
         f.write(dot)
 
-    with open('local-min-rst/rst.md', 'w') as f:
+    with open('local-min-rst/report.md', 'w') as f:
         f.write('# Local-min exec algo demo report\n')
         f.write('To rerun: `python exec-demo.py load local-min-rst/instance_space.yaml`\n')
         f.write('\n')
@@ -509,7 +513,7 @@ def output(instance_space, init_storage, runs):
         r0 = runs[0][0]
         f.write('Execution Result `{}`\n'.format(r0))
         f.write('\n')
-        f.write('Execution sequences: \n')
+        f.write('Execution sequences:\n')
 
         f.write('```\n')
 
