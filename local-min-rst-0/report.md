@@ -58,7 +58,11 @@ insts:
     seq: 5
 
 ```
+
 ![](dep_graph.jpg)
+
+![](https://raw.githubusercontent.com/wiki/openacid/celeritasdb/local-min-rst-0/dep_graph.jpg)
+
 ## Executions
 Initial storage `{'x': 1, 'y': 2, 'z': 3, 'w': 4, 'a': 5, 'b': 6}`
 
