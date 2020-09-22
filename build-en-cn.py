@@ -64,7 +64,7 @@ if __name__ == "__main__":
     fn = sys.argv[1]
     cnfn = fn + '-cn.md'
     enfn = fn + '.md'
-    tmpl_fn = fn + '.tmpl'
+    tmpl_fn = fn + '.tmpl.md'
     build(tmpl_fn, cnfn, enfn)
 
 
