@@ -1,6 +1,36 @@
 #!/usr/bin/env python
 # coding: utf-8
 
+"""
+This script helps for writing doc in multiple language:
+It convert a en/cn mixed doc to seperate en and cn version.
+
+A template markdown marks en/cn lines with ``en:`` and ``cn:``.
+A line without mark is always output to both en and cn versions.
+E.g.:
+
+    > cat x.tmpl
+    ## en: Title
+    ## cn: 标题
+
+    - Frist:
+      en: doit
+      cn: 整它
+
+    > build-en-cn.py x
+
+    > cat x.md:
+    ## Title
+
+    - Frist:
+      doit
+
+    > cat x-cn.md:
+    ## 标题
+
+    - Frist:
+      整它
+"""
 import re
 import sys
 
