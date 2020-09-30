@@ -1,10 +1,4 @@
 
-### Proof: finite steps
-
-The number of steps this algo takes to find a vertex to remove is finite.
-
-Proof:
-
 mean cycle size is finite:
 一个环的形成要求: `a₀ → a₁ → a₂ ... aᵢ → a₀`
 对`aᵢ, aᵢ₊₁`, 假设产生`aᵢ ←  aᵢ₊₁`的概率是p, `aᵢ.seq <  aᵢ₊₁.seq` 的概率是0.5
@@ -13,10 +7,11 @@ mean cycle size is finite:
 平均换的长度为`1 k + 2 k² + ...` = `k/(1-k)²`
 假设p=0.5, 平均环长度是`c = 12`.
 
+finite proof 2
+
 All walking from `V₀ᵢ` always walks to `e₀ᵢ` then walks along one of the outgoing
-edges
-from `e₀ᵢ`.
-Thus further walking is just like walking among `{e₀ᵢ}`, except there are
+edges from `e₀ᵢ`.
+Thus subsequent walking is just like walking among `{e₀ᵢ}`, except there are
 multiple edges between two vertices, and a vertex has edges pointing to itself.
 
 Assumes `e₀ᵢ` only has finite number(`k` at most) of outgoing edges.
@@ -27,38 +22,58 @@ second: `n = n * c`
 `n = cᵏ`
 
 
-Edges in `Eⱼ(G)` splits the `G.vertices` into groups:
-A group `V₀ᵢ` is set of all vertices that a walk from it will remove `e₀ᵢ`:
-`V₀ᵢ = {x ∈ G.vertices | e₀ᵢ ∈ rmSeq(G, x)}` for every `e₀ᵢ ∈ E₀(G)`.
-`V₁ᵢ = {x ∈ G.vertices | e₁ᵢ ∈ rmSeq(G, x)}` for every `e₁ᵢ ∈ E₁(G)`.
-...
+### Proof: finite steps
+
+The number of steps this algo takes to find a vertex to remove from a SCC is finite.
+
+Proof:
+
+Edges in `Eⱼ(G)` splits the `G.vertices` into groups,
+e.g., group `V₀ᵢ` is set of vertices that a walk from it will remove `e₀ᵢ`:
+- `V₀ᵢ = {x ∈ G.vertices | e₀ᵢ ∈ rmSeq(G, x)}` for every `e₀ᵢ ∈ E₀(G)`.
+- `V₁ᵢ = {x ∈ G.vertices | e₁ᵢ ∈ rmSeq(G, x)}` for every `e₁ᵢ ∈ E₁(G)`.
+- ...
+
+(1): the upper bound of `seq` of vertices that `x` depends-on,
+i.e., `b = max({y.seq | ∃(x, y)})` is finite.
+Because an instance will always be committed in finite time, by its leader or by a recovery.
+
+(2): With a given upper bound of `seq`: `b`,
+the number of vertices with a `seq` smaller than `b` is finite:
+i.e., `Nv(b) = |{x | x.seq < b}|` is finite:
+Because A replica always proposes new instance with monotonic incremental `seq`.
 
 
-After removing an edge `e₀ᵢ = (x, y)`,
-if the further walking go back to `V₀ᵢ`, the next edge to remove also sources
-from `x`, because the walking path is fixed and `x` has the smallest `seq`.
+(3): From (2), the the number of groups that have a vertex with `seq: seq < b`,
+i.e., `Ng(b) = |{g | ∃x ∈ g, x.seq < b}|` is also finite.
 
-∴ (1): If the walking involves only one group, it keeps removing edges from
-exactly one vertex.
-
-If the further walking goes to another group, it actually unions multiple
-groups into one. E.g., if it walks to `V₀ⱼ` from `e₀ᵢ`, further walking from a vertex in either `V₀ᵢ` or `V₀ⱼ` will always go to `e₀ⱼ`.
-
-Assumes the `seq` of all reachable vertices from `x` only spans a finite
-range(from the assumption that an instance will be committed in finite time, by its leader or by a recovery), (2): the number of groups that have a vertex with `seq` in a finite range is also finite:
-
-With given finite value `a, b`:
-`|{x | a < x.seq < b}|` is finite.
-`|{g | ∃x ∈ g, a < x.seq < b}|` is finite.
+If it walks to a same group, it only removes edges from vertex set `V = {v |
+v.seq <= x.seq}`.
+After removed an edge `(x, y)`, 
+because every walking path always goes to `x`, then the next min-cycle either
+includes `x` or another vertex with smaller `seq` than `x`.
 
 
-Define the max `seq` of 
-Assumes that the max span of `seq` of all reachable vertices from a
-vertex is `r = max({max({y.seq | ∃(x, y) ∈ G}) - min({y.seq | ∃(x, y) ∈ G}) | x ∈ G})`.
-The max number of vertices that have a `seq` in range `r` is `k`:
+- After removing an edge, e.g., `e₀ᵢ = (x, y)`,
+  if the subsequent walking go back to `V₀ᵢ`, the next edge to remove also sources
+  from `x`, or source from a vertex in `V₀ᵢ` with smaller `seq`.
 
-∴ After unioning `k` groups, the walking always goes back to a same
-group. Thus from (1) and (2), this algo keeps removing edges from exactly one vertex. Finally this vertex will be removed and executed, in finite steps.
+  ∴ (4): If the walking involves only one group, it keeps removing edges from
+  a set of vertex: `{v | v.seq <= x.seq}`.
+  From (2), the size of this set, i.e., `Nv(x.seq)` is finite.
+
+  ∴ (5): Within one group, from (1) and (4), before any vertex is removed, the number of edges to remove is finite and is at most `Nv(x.seq)` times the max number of edges a vertex could have, where `x` is the source vertex of a removed edge in this group.
+
+∴ After removing the first edge `(x, y)`,
+If the walking does not union another group, From (3), for `Nv(x.seq) * C` steps, a vertex will be
+removed.
+If it unioned `Ng(x.seq)` group, it always walks back to the same group.
+it takes at most `Nv(x.seq) * C` steps to remove a vertex from a
+SCC.
+
+TODO: need to prove that it takes finite steps to go from e₀ᵢ to e₀ⱼ
+TODO: need to prove that the after unioned `Ng(x.seq)` groups, the chance going
+to another group is low.
 
 QED.
 
